@@ -60,6 +60,7 @@ git subtree add --prefix=.update craftcms-updates main --squash
 
 **Pulling future updates** (see [Distributing Updates](#distributing-updates-to-existing-projects) below for the full workflow):
 ```bash
+git update-index -q --refresh
 git subtree pull --prefix=.update craftcms-updates main --squash
 ```
 
@@ -296,6 +297,7 @@ git remote add craftcms-updates git@github.com:mach1media/craftcms-monthly-updat
 From the project root:
 
 ```bash
+git update-index -q --refresh
 git subtree pull --prefix=.update craftcms-updates main --squash
 ```
 
