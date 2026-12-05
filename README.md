@@ -141,6 +141,40 @@ npm run update/deploy -- --staging
 npm run update/test-ssh -- --production
 ```
 
+### Agent Mode (AI Integration)
+
+For integration with AI agents (like Claude Code's `/update-craft` skill), set `AGENT_MODE=1`:
+
+```bash
+AGENT_MODE=1 npm run update
+```
+
+**Agent mode differences:**
+- Skips interactive prompts (uses defaults or exits with error)
+- Returns specific exit codes for different failure types
+- Outputs JSON summary on completion for structured parsing
+- Requires SSH key auth or pre-configured passwords (no interactive password prompts)
+
+**Exit codes:**
+| Code | Meaning |
+|------|---------|
+| 0 | Success |
+| 10 | SSH connection failed |
+| 11 | Database backup failed |
+| 12 | Database import failed |
+| 20 | Composer update failed |
+| 21 | Migration failed |
+| 30 | Health check failed |
+| 40 | Git operation failed |
+| 50 | Asset sync failed |
+
+**Craft command detection:**
+Scripts automatically detect the correct Craft CLI command based on DDEV project type:
+- `type: craftcms` → `ddev craft`
+- `type: php` → `ddev php craft`
+
+This ensures compatibility with older Craft projects using the generic PHP project type.
+
 ## Multi-Environment Support
 
 Scripts automatically detect the target environment based on your current git branch:
