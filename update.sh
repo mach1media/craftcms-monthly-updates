@@ -53,18 +53,20 @@ success "✓ In project root"
 
 # Step 2: Pull from git
 info "Pulling latest changes from git..."
-git pull origin "$PRODUCTION_BRANCH" || pause_on_error "Git pull failed"
+git pull origin "$PRODUCTION_BRANCH" || pause_on_error "Git pull failed" $EXIT_GIT_FAILED
 success "✓ Git pull complete"
 
 # Step 3 & 4: Database sync
 info "Syncing database from production..."
-"$SCRIPT_DIR/scripts/sync-db.sh" || pause_on_error "Database sync failed"
+# Pass AGENT_MODE to child script
+AGENT_MODE="${AGENT_MODE:-0}" "$SCRIPT_DIR/scripts/sync-db.sh" || pause_on_error "Database sync failed" $EXIT_DB_BACKUP_FAILED
 success "✓ Database synced"
 
 # Step 5: Asset sync (only for local storage)
 if [ "$ASSET_STORAGE_TYPE" = "local" ]; then
     info "Syncing assets from production (local storage)..."
-    "$SCRIPT_DIR/scripts/sync-assets.sh" || pause_on_error "Asset sync failed"
+    # Pass AGENT_MODE to child script
+    AGENT_MODE="${AGENT_MODE:-0}" "$SCRIPT_DIR/scripts/sync-assets.sh" || pause_on_error "Asset sync failed" $EXIT_ASSET_SYNC_FAILED
     success "✓ Assets synced"
 else
     info "Asset storage type: $ASSET_STORAGE_TYPE (cloud storage - skipping local sync)"
@@ -106,13 +108,17 @@ fi
 # Step 6: Composer update
 info "Running composer update..."
 
-# Get Craft CMS version before update
-CRAFT_VERSION_BEFORE=$(ddev craft --version 2>/dev/null | grep -o 'Craft CMS [0-9]\+\.[0-9]\+\.[0-9]\+' | sed 's/Craft CMS //' || echo "")
+# Get correct Craft command for this project
+CRAFT_CMD=$(get_craft_cmd)
+info "Using Craft command: $CRAFT_CMD"
 
-ddev composer update || pause_on_error "Composer update failed"
+# Get Craft CMS version before update
+CRAFT_VERSION_BEFORE=$($CRAFT_CMD --version 2>/dev/null | grep -o 'Craft CMS [0-9]\+\.[0-9]\+\.[0-9]\+' | sed 's/Craft CMS //' || echo "")
+
+ddev composer update || pause_on_error "Composer update failed" $EXIT_COMPOSER_FAILED
 
 # Get Craft CMS version after update
-CRAFT_VERSION_AFTER=$(ddev craft --version 2>/dev/null | grep -o 'Craft CMS [0-9]\+\.[0-9]\+\.[0-9]\+' | sed 's/Craft CMS //' || echo "")
+CRAFT_VERSION_AFTER=$($CRAFT_CMD --version 2>/dev/null | grep -o 'Craft CMS [0-9]\+\.[0-9]\+\.[0-9]\+' | sed 's/Craft CMS //' || echo "")
 
 # Create commit message with Craft version if updated
 COMMIT_MESSAGE="Update: Composer dependencies"
@@ -127,7 +133,7 @@ success "✓ Composer dependencies updated"
 
 # Step 7: Craft migrations
 info "Running Craft migrations..."
-ddev craft up || pause_on_error "Craft migrations failed"
+$CRAFT_CMD up || pause_on_error "Craft migrations failed" $EXIT_MIGRATION_FAILED
 
 # Optional: NPM build
 if [ "$RUN_NPM_BUILD" = "true" ]; then
@@ -141,12 +147,58 @@ info "Committing remaining changes..."
 git add -A
 git commit -m "Update: Post-migration changes" || true
 
+# Step 8: Health check
+info "Running health check..."
+
+# Get DDEV primary URL
+SITE_URL=$(ddev describe --json 2>/dev/null | jq -r '.raw.primary_url' || echo "")
+
+if [ -n "$SITE_URL" ]; then
+    HTTP_STATUS=$(curl -sI "${SITE_URL}/actions/app/health-check" 2>/dev/null | head -1 | awk '{print $2}')
+
+    if [ "$HTTP_STATUS" = "200" ]; then
+        success "Health check passed (HTTP 200)"
+    else
+        if is_agent_mode; then
+            echo -e "${RED}[ERROR]${NC} Health check failed (HTTP $HTTP_STATUS)" >&2
+            echo -e "${RED}[ERROR]${NC} Check storage/logs/web.log for details" >&2
+            exit $EXIT_HEALTH_CHECK_FAILED
+        else
+            warning "Health check returned HTTP $HTTP_STATUS"
+            warning "Please verify the site manually before deploying"
+        fi
+    fi
+else
+    warning "Could not determine DDEV site URL for health check"
+fi
+
 # Verification prompt
 echo ""
 echo -e "${GREEN}=========================================${NC}"
 echo -e "${GREEN}Update steps completed!${NC}"
 echo -e "${GREEN}=========================================${NC}"
 echo ""
+
+# In agent mode, just report success and exit
+# The /update-craft skill handles git merge and deployment
+if is_agent_mode; then
+    info "Agent mode: Update steps completed successfully"
+    info "Current branch: $UPDATE_BRANCH"
+    info "Craft CMS: $CRAFT_VERSION_BEFORE → $CRAFT_VERSION_AFTER"
+
+    # Output JSON summary for agent consumption
+    echo ""
+    echo "AGENT_SUMMARY_JSON:{"
+    echo "  \"status\": \"success\","
+    echo "  \"update_branch\": \"$UPDATE_BRANCH\","
+    echo "  \"production_branch\": \"$PRODUCTION_BRANCH\","
+    echo "  \"craft_before\": \"$CRAFT_VERSION_BEFORE\","
+    echo "  \"craft_after\": \"$CRAFT_VERSION_AFTER\""
+    echo "}"
+
+    exit $EXIT_SUCCESS
+fi
+
 echo -e "${YELLOW}Please check your local DDEV site to verify the updates were successful.${NC}"
 echo -e "${YELLOW}Current branch: $UPDATE_BRANCH${NC}"
 echo ""
@@ -170,13 +222,13 @@ case $choice in
         git checkout "$PRODUCTION_BRANCH"
         git merge "$UPDATE_BRANCH" --no-ff -m "Merge $UPDATE_BRANCH"
         git branch -d "$UPDATE_BRANCH"
-        
-        # Step 8: Push to git
+
+        # Push to git
         info "Pushing changes to git..."
-        git push origin "$PRODUCTION_BRANCH" || pause_on_error "Git push failed"
+        git push origin "$PRODUCTION_BRANCH" || pause_on_error "Git push failed" $EXIT_GIT_FAILED
         success "✓ Changes pushed to git"
-        
-        # Step 9: Deploy
+
+        # Deploy
         info "Deploying to production..."
         "$SCRIPT_DIR/scripts/deploy.sh" || pause_on_error "Deployment failed"
         success "✓ Deployed to production"
@@ -186,10 +238,10 @@ case $choice in
         git checkout "$PRODUCTION_BRANCH"
         git merge "$UPDATE_BRANCH" --no-ff -m "Merge $UPDATE_BRANCH"
         git branch -d "$UPDATE_BRANCH"
-        
-        # Step 8: Push to git
+
+        # Push to git
         info "Pushing changes to git..."
-        git push origin "$PRODUCTION_BRANCH" || pause_on_error "Git push failed"
+        git push origin "$PRODUCTION_BRANCH" || pause_on_error "Git push failed" $EXIT_GIT_FAILED
         success "✓ Changes pushed to git"
         info "Skipping deployment. Run '.update/scripts/deploy.sh' manually when ready."
         ;;
