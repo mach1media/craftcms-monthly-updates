@@ -1,15 +1,15 @@
 {
   "client": {
     "name": "Daniel Hernandez",
-    "company": "First Crush Tastings, Inc.",
-    "email": "roger@mach1media.com"
+    "company": "Centro",
+    "email": "daniel@tastelearngrow.com"
   },
   "site": {
-    "domain": "tastelearngrow.com",
-    "name": "Taste Learn Grow"
+    "domain": "bookcentro.com",
+    "name": "Centro"
   },
   "preferences": {
-    "greeting": "Hi {name},",
+    "greeting": "Hi Daniel,",
     "includeReleaseNotes": true
   }
 }
