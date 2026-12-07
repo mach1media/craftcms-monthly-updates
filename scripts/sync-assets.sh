@@ -170,8 +170,18 @@ fi
 
 # Try password authentication if SSH key failed
 if [ "$SFTP_SUCCESS" = false ]; then
-    FTP_PASS=$(get_password "ftp_password" "Enter FTP/SSH password for $FTP_USER@$FTP_HOST:")
-    
+    # In agent mode, check if password is in config; if not, fail instead of prompting
+    if is_agent_mode; then
+        FTP_PASS=$(get_config "ftp_password" "")
+        if [ -z "$FTP_PASS" ]; then
+            echo -e "${RED}[ERROR]${NC} SSH key authentication failed and no ftp_password in config" >&2
+            echo -e "${RED}[ERROR]${NC} Add ftp_password to config or use SSH key authentication" >&2
+            exit $EXIT_ASSET_SYNC_FAILED
+        fi
+    else
+        FTP_PASS=$(get_password "ftp_password" "Enter FTP/SSH password for $FTP_USER@$FTP_HOST:")
+    fi
+
     info "Testing SFTP connection with password to $FTP_HOST (30s timeout)..."
     if test_sftp_password_connection "$FTP_HOST" "$FTP_USER" "$FTP_PASS"; then
         success "SFTP connection with password successful"
@@ -189,7 +199,12 @@ if [ "$SFTP_SUCCESS" = false ]; then
             TRANSFER_PROTOCOL="ftp"
             AUTH_METHOD="password"
         else
-            error "SSH key, SFTP, and FTP connections all failed. Please check your credentials and network connection."
+            if is_agent_mode; then
+                echo -e "${RED}[ERROR]${NC} All connection methods failed (SSH key, SFTP, FTP)" >&2
+                exit $EXIT_ASSET_SYNC_FAILED
+            else
+                error "SSH key, SFTP, and FTP connections all failed. Please check your credentials and network connection."
+            fi
         fi
     fi
 fi
@@ -230,5 +245,10 @@ sync_result=$?
 if [ $sync_result -eq 0 ]; then
     success "Assets synced successfully"
 else
-    error "Asset sync failed"
+    if is_agent_mode; then
+        echo -e "${RED}[ERROR]${NC} Asset sync failed (exit code: $sync_result)" >&2
+        exit $EXIT_ASSET_SYNC_FAILED
+    else
+        error "Asset sync failed"
+    fi
 fi

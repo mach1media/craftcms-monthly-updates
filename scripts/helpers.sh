@@ -2,6 +2,34 @@
 
 # Helper functions for update scripts
 
+# =============================================================================
+# AGENT MODE SUPPORT
+# =============================================================================
+# Set AGENT_MODE=1 to run scripts non-interactively for AI agent integration.
+# In agent mode:
+#   - Interactive prompts are skipped
+#   - Scripts exit with specific error codes instead of pausing
+#   - Sensible defaults are used instead of asking user
+# =============================================================================
+
+# Standardized exit codes for agent consumption
+export EXIT_SUCCESS=0
+export EXIT_GENERAL_ERROR=1
+export EXIT_SSH_FAILED=10
+export EXIT_DB_BACKUP_FAILED=11
+export EXIT_DB_IMPORT_FAILED=12
+export EXIT_COMPOSER_FAILED=20
+export EXIT_MIGRATION_FAILED=21
+export EXIT_PROJECT_CONFIG_FAILED=22
+export EXIT_HEALTH_CHECK_FAILED=30
+export EXIT_GIT_FAILED=40
+export EXIT_ASSET_SYNC_FAILED=50
+
+# Check if running in agent mode
+is_agent_mode() {
+    [[ "${AGENT_MODE:-0}" == "1" ]]
+}
+
 # Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -36,9 +64,18 @@ error() {
 }
 
 pause_on_error() {
-    echo -e "${RED}[ERROR]${NC} $1" >&2
-    echo -e "${YELLOW}Press Enter to continue after resolving the issue, or Ctrl+C to abort${NC}"
-    read -r
+    local message="$1"
+    local exit_code="${2:-$EXIT_GENERAL_ERROR}"
+
+    echo -e "${RED}[ERROR]${NC} $message" >&2
+
+    if is_agent_mode; then
+        # In agent mode, exit with specific error code instead of pausing
+        exit "$exit_code"
+    else
+        echo -e "${YELLOW}Press Enter to continue after resolving the issue, or Ctrl+C to abort${NC}"
+        read -r
+    fi
 }
 
 # Function to parse YAML config file
@@ -169,5 +206,40 @@ get_configured_environments() {
 
 # Check if running in interactive mode
 is_interactive() {
-    [ -t 0 ] && [ -t 1 ]
+    [ -t 0 ] && [ -t 1 ] && ! is_agent_mode
+}
+
+# Get correct Craft command based on DDEV project type
+# Returns "ddev craft" for craftcms projects, "ddev php craft" for php projects
+get_craft_cmd() {
+    local ddev_config=".ddev/config.yaml"
+
+    if [[ ! -f "$ddev_config" ]]; then
+        # No DDEV config, assume standard craft command
+        echo "ddev craft"
+        return
+    fi
+
+    local project_type
+    project_type=$(grep "^type:" "$ddev_config" 2>/dev/null | awk '{print $2}' | tr -d '"' | tr -d "'")
+
+    case "$project_type" in
+        php)
+            echo "ddev php craft"
+            ;;
+        craftcms|craft|"")
+            echo "ddev craft"
+            ;;
+        *)
+            # Unknown type, try ddev craft first
+            echo "ddev craft"
+            ;;
+    esac
+}
+
+# Wrapper to run a Craft command with proper detection
+run_craft_cmd() {
+    local cmd
+    cmd=$(get_craft_cmd)
+    $cmd "$@"
 }

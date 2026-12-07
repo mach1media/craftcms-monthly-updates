@@ -241,6 +241,14 @@ fi
 
 # Fall back to manual process if SSH failed
 if [ "$SSH_SUCCESS" = false ]; then
+    if is_agent_mode; then
+        # In agent mode, exit with error instead of prompting for manual download
+        echo -e "${RED}[ERROR]${NC} SSH backup failed. Manual intervention required." >&2
+        echo -e "${RED}[ERROR]${NC} Download backup from: $SITE_URL/admin/utilities/database-backup" >&2
+        echo -e "${RED}[ERROR]${NC} Save to: $BACKUP_DIR/" >&2
+        exit $EXIT_DB_BACKUP_FAILED
+    fi
+
     info "Automated SSH backup failed. Falling back to manual process..."
     info ""
     info "Please download database backup manually:"
@@ -251,10 +259,10 @@ if [ "$SSH_SUCCESS" = false ]; then
     info ""
     echo -e "${YELLOW}Press Enter when the backup file is in place...${NC}"
     read -r
-    
+
     # Find the most recent SQL file
     LOCAL_BACKUP_FILE=$(ls -t "$BACKUP_DIR"/*.sql 2>/dev/null | head -1)
-    
+
     if [ -z "$LOCAL_BACKUP_FILE" ]; then
         error "No SQL file found in $BACKUP_DIR/"
     fi
@@ -265,9 +273,13 @@ info "Found backup: $LOCAL_BACKUP_FILE"
 # Use craft db/restore instead of ddev import-db for better compatibility
 info "Importing database to DDEV..."
 
+# Get correct Craft command for this project
+CRAFT_CMD=$(get_craft_cmd)
+info "Using Craft command: $CRAFT_CMD"
+
 # Temporarily disable exit on error for import command (deprecation warnings cause non-zero exit)
 set +e
-import_output=$(ddev craft db/restore "$LOCAL_BACKUP_FILE" --interactive=0 2>&1)
+import_output=$($CRAFT_CMD db/restore "$LOCAL_BACKUP_FILE" --interactive=0 2>&1)
 import_result=$?
 set -e
 
@@ -278,6 +290,12 @@ info "Import output: $import_output"
 if echo "$import_output" | grep -q -E "(successfully|restored|imported)" || [ $import_result -eq 0 ]; then
     success "Database imported successfully"
 else
-    error "Database import failed"
-    info "Full import output: $import_output"
+    if is_agent_mode; then
+        echo -e "${RED}[ERROR]${NC} Database import failed" >&2
+        echo -e "${RED}[ERROR]${NC} Output: $import_output" >&2
+        exit $EXIT_DB_IMPORT_FAILED
+    else
+        error "Database import failed"
+        info "Full import output: $import_output"
+    fi
 fi
