@@ -112,13 +112,13 @@ info "Running composer update..."
 CRAFT_CMD=$(get_craft_cmd)
 info "Using Craft command: $CRAFT_CMD"
 
-# Get Craft CMS version before update
-CRAFT_VERSION_BEFORE=$($CRAFT_CMD --version 2>/dev/null | grep -o 'Craft CMS [0-9]\+\.[0-9]\+\.[0-9]\+' | sed 's/Craft CMS //' || echo "")
+# Get Craft CMS version before update (from composer.lock)
+CRAFT_VERSION_BEFORE=$(grep -A1 '"name": "craftcms/cms"' composer.lock 2>/dev/null | grep '"version"' | grep -o '[0-9]\+\.[0-9]\+\.[0-9]\+' | head -1 || echo "")
 
 ddev composer update || pause_on_error "Composer update failed" $EXIT_COMPOSER_FAILED
 
-# Get Craft CMS version after update
-CRAFT_VERSION_AFTER=$($CRAFT_CMD --version 2>/dev/null | grep -o 'Craft CMS [0-9]\+\.[0-9]\+\.[0-9]\+' | sed 's/Craft CMS //' || echo "")
+# Get Craft CMS version after update (from composer.lock)
+CRAFT_VERSION_AFTER=$(grep -A1 '"name": "craftcms/cms"' composer.lock 2>/dev/null | grep '"version"' | grep -o '[0-9]\+\.[0-9]\+\.[0-9]\+' | head -1 || echo "")
 
 # Create commit message with Craft version if updated
 COMMIT_MESSAGE="Update: Composer dependencies"
@@ -150,8 +150,8 @@ git commit -m "Update: Post-migration changes" || true
 # Step 8: Health check
 info "Running health check..."
 
-# Get DDEV primary URL
-SITE_URL=$(ddev describe --json 2>/dev/null | jq -r '.raw.primary_url' || echo "")
+# Get DDEV primary URL (handle both --json and --json-output flags for different DDEV versions)
+SITE_URL=$(ddev describe --json-output 2>/dev/null | jq -r '.raw.primary_url' 2>/dev/null || ddev describe --json 2>/dev/null | jq -r '.raw.primary_url' 2>/dev/null || echo "")
 
 if [ -n "$SITE_URL" ]; then
     HTTP_STATUS=$(curl -sI "${SITE_URL}/actions/app/health-check" 2>/dev/null | head -1 | awk '{print $2}')
