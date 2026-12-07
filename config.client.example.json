@@ -1,0 +1,15 @@
+{
+  "client": {
+    "name": "Client Name",
+    "company": "Company Name",
+    "email": "client@example.com"
+  },
+  "site": {
+    "domain": "example.com",
+    "name": "Example Website"
+  },
+  "preferences": {
+    "greeting": "Hi {name},",
+    "includeReleaseNotes": true
+  }
+}

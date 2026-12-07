@@ -1,0 +1,15 @@
+{
+  "client": {
+    "name": "Daniel Hernandez",
+    "company": "First Crush Tastings, Inc.",
+    "email": "roger@mach1media.com"
+  },
+  "site": {
+    "domain": "tastelearngrow.com",
+    "name": "Taste Learn Grow"
+  },
+  "preferences": {
+    "greeting": "Hi {name},",
+    "includeReleaseNotes": true
+  }
+}
