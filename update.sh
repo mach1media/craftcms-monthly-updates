@@ -193,7 +193,8 @@ if is_agent_mode; then
     echo "  \"update_branch\": \"$UPDATE_BRANCH\","
     echo "  \"production_branch\": \"$PRODUCTION_BRANCH\","
     echo "  \"craft_before\": \"$CRAFT_VERSION_BEFORE\","
-    echo "  \"craft_after\": \"$CRAFT_VERSION_AFTER\""
+    echo "  \"craft_after\": \"$CRAFT_VERSION_AFTER\","
+    echo "  \"generate_email\": true"
     echo "}"
 
     exit $EXIT_SUCCESS
@@ -232,6 +233,19 @@ case $choice in
         info "Deploying to production..."
         "$SCRIPT_DIR/scripts/deploy.sh" || pause_on_error "Deployment failed"
         success "✓ Deployed to production"
+
+        # Prompt for update summary email
+        echo ""
+        read -p "Would you like to generate an update summary email for the client? [Y/n] " email_choice
+        if [[ ! "$email_choice" =~ ^[Nn]$ ]]; then
+            echo ""
+            echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+            echo -e "${BLUE}Run the following command to generate the update summary email:${NC}"
+            echo ""
+            echo -e "  ${GREEN}/update-summary-email${NC}"
+            echo ""
+            echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+        fi
         ;;
     3)
         info "Merging to $PRODUCTION_BRANCH without deploying..."
@@ -244,6 +258,19 @@ case $choice in
         git push origin "$PRODUCTION_BRANCH" || pause_on_error "Git push failed" $EXIT_GIT_FAILED
         success "✓ Changes pushed to git"
         info "Skipping deployment. Run '.update/scripts/deploy.sh' manually when ready."
+
+        # Prompt for update summary email
+        echo ""
+        read -p "Would you like to generate an update summary email for the client? [Y/n] " email_choice
+        if [[ ! "$email_choice" =~ ^[Nn]$ ]]; then
+            echo ""
+            echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+            echo -e "${BLUE}Run the following command to generate the update summary email:${NC}"
+            echo ""
+            echo -e "  ${GREEN}/update-summary-email${NC}"
+            echo ""
+            echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+        fi
         ;;
     4)
         info "Exiting. You are still on branch: $UPDATE_BRANCH"
